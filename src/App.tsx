@@ -10,13 +10,14 @@ import {
   GraduationCap,
   Sparkles,
   Award,
+  Layers,
+  PlusCircle,
 } from "lucide-react";
-import drillsRaw from "./data/drills.json";
-import { DrillLesson, UserProgress } from "./types/lesson";
+import { COURSES, ALL_LESSONS } from "./data/courses";
+import { UserProgress } from "./types/lesson";
 import { HyperLessonPlayer } from "./components/HyperLessonPlayer";
 import { PracticeQuiz } from "./components/PracticeQuiz";
 
-const DRILLS = drillsRaw as DrillLesson[];
 const STORAGE_KEY = "onet6_math_progress_v1";
 
 function loadProgress(): UserProgress {
@@ -38,11 +39,12 @@ function loadProgress(): UserProgress {
 function getRouteFromHash(): string | null {
   const hash = window.location.hash.replace(/^#\/?/, "").trim();
   if (!hash) return null;
-  const match = DRILLS.find((d) => d.id === hash);
+  const match = ALL_LESSONS.find((d) => d.id === hash);
   return match ? match.id : null;
 }
 
 export function App() {
+  const [selectedCourseId, setSelectedCourseId] = useState<string>(COURSES[0].id);
   const [activeDrillId, setActiveDrillId] = useState<string | null>(() => getRouteFromHash());
   const [activeTab, setActiveTab] = useState<"lesson" | "quiz">("lesson");
   const [partFilter, setPartFilter] = useState<"all" | 1 | 2>("all");
@@ -104,29 +106,46 @@ export function App() {
     });
   }, []);
 
+  const activeCourse = useMemo(
+    () => COURSES.find((c) => c.id === selectedCourseId) ?? COURSES[0],
+    [selectedCourseId]
+  );
+
+  const courseLessons = activeCourse.lessons;
+  const totalQuestionsInCourse = useMemo(
+    () => courseLessons.reduce((sum, l) => sum + l.questions.length, 0),
+    [courseLessons]
+  );
+
+  const completedInCourse = useMemo(
+    () => courseLessons.filter((l) => progress.completedDrills.includes(l.id)).length,
+    [courseLessons, progress.completedDrills]
+  );
+
   const totalCorrect = useMemo(() => {
-    return Object.values(progress.quizAnswers).reduce((sum, map) => {
+    return courseLessons.reduce((sum, lesson) => {
+      const map = progress.quizAnswers[lesson.id] ?? {};
       return sum + Object.values(map).filter((x) => x.correct).length;
     }, 0);
-  }, [progress.quizAnswers]);
+  }, [courseLessons, progress.quizAnswers]);
 
   const activeDrill = useMemo(
-    () => (activeDrillId ? DRILLS.find((d) => d.id === activeDrillId) ?? null : null),
+    () => (activeDrillId ? ALL_LESSONS.find((d) => d.id === activeDrillId) ?? null : null),
     [activeDrillId]
   );
 
   const filteredDrills = useMemo(() => {
-    if (partFilter === "all") return DRILLS;
-    return DRILLS.filter((d) => d.part === partFilter);
-  }, [partFilter]);
+    if (partFilter === "all") return courseLessons;
+    return courseLessons.filter((d) => d.part === partFilter);
+  }, [courseLessons, partFilter]);
 
   const nextUnfinishedDrill = useMemo(() => {
-    return DRILLS.find((d) => !progress.completedDrills.includes(d.id)) ?? DRILLS[0];
-  }, [progress.completedDrills]);
+    return courseLessons.find((d) => !progress.completedDrills.includes(d.id)) ?? courseLessons[0];
+  }, [courseLessons, progress.completedDrills]);
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-sky-50 via-white to-amber-50/40">
-      {/* Top Navbar with Mandatory Credit */}
+      {/* Top Navbar with International StudyFlow Brand + Mandatory Credit */}
       <header className="sticky top-0 z-40 border-b border-blue-200/80 bg-white/95 backdrop-blur-md shadow-xs">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <button
@@ -138,12 +157,12 @@ export function App() {
               <GraduationCap className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-blue-950">
-                  O-NET
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-extrabold tracking-wide text-blue-950">
+                  StudyFlow
                 </span>
                 <span className="text-base sm:text-lg font-extrabold text-blue-950">
-                  คณิตศาสตร์ ป.6
+                  คลังบทเรียนอัตโนมัติ
                 </span>
               </div>
               <div className="text-xs font-medium text-blue-700">
@@ -155,10 +174,14 @@ export function App() {
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="hidden sm:flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-blue-900">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span>เรียนแล้ว {progress.completedDrills.length}/15 บท</span>
+              <span>
+                เรียนแล้ว {completedInCourse}/{courseLessons.length} บท
+              </span>
               <span className="text-sky-300">|</span>
               <Award className="h-4 w-4 text-amber-500" />
-              <span>ทำถูก {totalCorrect}/150 ข้อ</span>
+              <span>
+                ทำถูก {totalCorrect}/{totalQuestionsInCourse} ข้อ
+              </span>
             </div>
 
             {activeDrill && (
@@ -179,23 +202,63 @@ export function App() {
         {!activeDrill ? (
           /* ================= HOME DASHBOARD ================= */
           <div className="space-y-6">
+            {/* Multi-Subject / Multi-Course Selector Bar */}
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-white px-4 py-3 shadow-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 mr-1">
+                  <Layers className="h-4 w-4 text-blue-700" />
+                  รายวิชา / ชุดบทเรียน:
+                </span>
+                {COURSES.map((course) => {
+                  const selected = course.id === activeCourse.id;
+                  return (
+                    <button
+                      key={course.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCourseId(course.id);
+                        setPartFilter("all");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                        selected
+                          ? "bg-blue-800 text-white shadow-xs"
+                          : "bg-sky-50 text-blue-900 hover:bg-sky-100"
+                      }`}
+                    >
+                      <span>{course.shortLabel}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[11px] ${
+                          selected ? "bg-amber-400 text-blue-950" : "bg-white text-blue-800"
+                        }`}
+                      >
+                        {course.lessons.length} บท
+                      </span>
+                    </button>
+                  );
+                })}
+                <span className="inline-flex items-center gap-1 rounded-xl border border-dashed border-sky-300 bg-sky-50/60 px-3 py-1.5 text-xs font-medium text-sky-800">
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  พร้อมเพิ่มวิชาและบทเรียนอื่นในอนาคต
+                </span>
+              </div>
+            </section>
+
             {/* Hero Section */}
             <section className="relative overflow-hidden rounded-3xl border-2 border-blue-200 bg-gradient-to-br from-blue-900 via-blue-700 to-sky-500 p-6 sm:p-8 text-white shadow-lg">
               <div className="grid gap-6 md:grid-cols-[1.3fr_0.7fr] items-center">
                 <div className="space-y-4">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-3.5 py-1 text-xs sm:text-sm font-extrabold text-blue-950 shadow-xs">
                     <Sparkles className="h-4 w-4" />
-                    เรียนอัตโนมัติครบทั้ง 15 แนวข้อสอบจริง
+                    {activeCourse.subject} • ระดับชั้น {activeCourse.grade}
                   </span>
                   <h1 className="text-2xl sm:text-4xl font-extrabold leading-snug">
-                    พิชิต O-NET คณิตศาสตร์ ป.6
+                    {activeCourse.title}
                     <span className="block text-amber-300 text-xl sm:text-2xl mt-1">
                       กดดูสไลด์ทีละขั้น หรือเปิดเล่นอัตโนมัติเหมือนวิดีโอ!
                     </span>
                   </h1>
                   <p className="font-itim text-base sm:text-lg text-blue-100 leading-relaxed max-w-2xl">
-                    สรุปหลักการคิด จุดตายที่ข้อสอบชอบหลอก ตัวอย่างข้อสอบจริงพร้อมคำอธิบายทีละขั้น
-                    และคลังฝึกทำโจทย์จริง 150 ข้อพร้อมเฉลยละเอียดทุกข้อ
+                    {activeCourse.description}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -205,7 +268,7 @@ export function App() {
                       className="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-sm sm:text-base font-extrabold text-blue-950 shadow-md hover:bg-amber-300 transition cursor-pointer"
                     >
                       <PlayCircle className="h-5 w-5" />
-                      {progress.completedDrills.length > 0
+                      {completedInCourse > 0
                         ? `เรียนต่อ: Drill ${String(nextUnfinishedDrill.number).padStart(2, "0")}`
                         : "เริ่มเรียน Drill 01 ทันที"}
                     </button>
@@ -220,8 +283,8 @@ export function App() {
                 <div className="flex justify-center">
                   <div className="w-48 sm:w-56 overflow-hidden rounded-2xl border-4 border-amber-300/90 bg-white shadow-2xl rotate-1 hover:rotate-0 transition">
                     <img
-                      src="/cover.png"
-                      alt="ปกหนังสือแบบฝึกเตรียมพร้อมสอบ O-NET คณิตศาสตร์ ป.6"
+                      src={activeCourse.coverUrl}
+                      alt={`ปกหนังสือ${activeCourse.title}`}
                       className="w-full h-auto block"
                     />
                   </div>
@@ -233,7 +296,7 @@ export function App() {
             <section className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {[
-                  { id: "all" as const, label: "ทั้งหมด (15 บท)" },
+                  { id: "all" as const, label: `ทั้งหมด (${courseLessons.length} บท)` },
                   { id: 1 as const, label: "ตอนที่ 1 : ปรนัย (11 บท)" },
                   { id: 2 as const, label: "ตอนที่ 2 : ระบายตัวเลข (4 บท)" },
                 ].map((f) => (
@@ -253,9 +316,13 @@ export function App() {
               </div>
 
               <div className="sm:hidden flex items-center gap-2 text-xs font-bold text-blue-900 bg-white border border-blue-200 rounded-xl px-3 py-1.5">
-                <span>เรียนแล้ว {progress.completedDrills.length}/15</span>
+                <span>
+                  เรียนแล้ว {completedInCourse}/{courseLessons.length}
+                </span>
                 <span>•</span>
-                <span>ถูก {totalCorrect}/150</span>
+                <span>
+                  ถูก {totalCorrect}/{totalQuestionsInCourse}
+                </span>
               </div>
             </section>
 
@@ -300,7 +367,7 @@ export function App() {
                       </h3>
 
                       <div className="text-xs font-medium text-slate-500">
-                        ตัวชี้วัด {d.indicator} • {d.slides.length} สไลด์ • 10 ข้อฝึก
+                        ตัวชี้วัด {d.indicator} • {d.slides.length} สไลด์ • {d.questions.length} ข้อฝึก
                       </div>
                     </div>
 
@@ -342,7 +409,7 @@ export function App() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-blue-900 hover:bg-blue-50 cursor-pointer"
               >
                 <ChevronLeft className="h-4 w-4" />
-                ดูบทเรียนทั้งหมด (15 บท)
+                ดูบทเรียนทั้งหมด ({courseLessons.length} บท)
               </button>
 
               <div className="flex items-center gap-2">
@@ -358,7 +425,7 @@ export function App() {
                     บทก่อนหน้า
                   </button>
                 )}
-                {activeDrill.number < 15 && (
+                {activeDrill.number < courseLessons.length && (
                   <button
                     type="button"
                     onClick={() =>
@@ -426,7 +493,7 @@ export function App() {
                 }`}
               >
                 <ClipboardCheck className="h-4 w-4" />
-                <span>ฝึกทำโจทย์จริง (10 ข้อ)</span>
+                <span>ฝึกทำโจทย์จริง ({activeDrill.questions.length} ข้อ)</span>
               </button>
             </div>
 
@@ -444,7 +511,7 @@ export function App() {
                 onAnswerSubmit={handleAnswerSubmit}
                 onResetDrill={handleResetDrillQuiz}
                 onGoNextDrill={
-                  activeDrill.number < 15
+                  activeDrill.number < courseLessons.length
                     ? () =>
                         navigateTo(`drill-${String(activeDrill.number + 1).padStart(2, "0")}`)
                     : undefined
@@ -456,8 +523,9 @@ export function App() {
       </main>
 
       <footer className="mt-10 border-t border-blue-100 bg-white/80 py-5 text-center text-xs sm:text-sm text-slate-600">
-        จัดทำโดย <span className="font-bold text-blue-900">นายนภรัฐ อุดเต็น (ครูนภรัฐ)</span> •
-        กลุ่มสาระการเรียนรู้คณิตศาสตร์ • โรงเรียนบ้านส้อเด่นพัฒนา
+        <span className="font-bold text-blue-900">StudyFlow</span> • จัดทำโดย{" "}
+        <span className="font-bold text-blue-900">นายนภรัฐ อุดเต็น (ครูนภรัฐ)</span> •
+        โรงเรียนบ้านส้อเด่นพัฒนา
       </footer>
     </div>
   );
