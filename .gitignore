@@ -4,3 +4,4 @@ dist
 scripts/.tmp_tikz
 *.log
 .DS_Store
+landing-concepts*.html
