@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  body {
+    font-family: "Prompt", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-itim {
+  font-family: "Itim", "Prompt", sans-serif;
+}
+
+.master-blue-banner {
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #ffffff;
+}
+
+.master-emerald-banner {
+  background: linear-gradient(135deg, #15803d, #16a34a);
+  color: #ffffff;
+}
+
+/* Crisp KaTeX Thai harmony */
+.katex {
+  font-size: 1.04em;
+}
